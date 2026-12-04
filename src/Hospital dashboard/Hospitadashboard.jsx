@@ -20,7 +20,7 @@ const Hospitaldashboard = () => {
     <div className="min-h-screen flex bg-slate-100">
       <aside className="w-64 bg-[#102B46] text-white p-6 hidden md:block">
         <h1 className="text-2xl font-bold mb-10">
-          Medi<span className="text-teal-400">Care</span>
+          Queue<span className="text-teal-400">Less</span>
         </h1>
 
         <p className="text-xs text-slate-400 mb-4">MAIN MENU</p>
