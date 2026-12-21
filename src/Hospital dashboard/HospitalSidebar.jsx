@@ -1,16 +1,17 @@
-import React from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { clearSession, getSessionUser } from "../services/api";
 import {
   FaHouse,
   FaUserDoctor,
   FaUsers,
   FaListCheck,
-  FaCalendarCheck,
   FaBuilding,
-  FaHospitalUser
+  FaRightFromBracket
 } from "react-icons/fa6";
 
 const HospitalSidebar = () => {
+  const navigate = useNavigate();
+  const user = getSessionUser();
   return (
     <aside className="w-64 min-h-screen bg-[#102B46] text-white p-5">
 
@@ -38,13 +39,13 @@ const HospitalSidebar = () => {
           <span className="text-sm">Doctor Management</span>
         </Link>
 
-        <Link
+        {user?.role !== "doctor" && <Link
           to="/patient-management"
           className="flex items-center gap-3 p-3 rounded-lg text-slate-300 hover:bg-slate-700"
         >
           <FaUsers />
           <span className="text-sm">Patient Management</span>
-        </Link>
+        </Link>}
 
         <Link
           to="/queue-management"
@@ -56,17 +57,21 @@ const HospitalSidebar = () => {
 
         
 
-        <Link
+        {user?.role !== "doctor" && <Link
           to="/department"
           className="flex items-center gap-3 p-3 rounded-lg text-slate-300 hover:bg-slate-700"
         >
           <FaBuilding />
           <span className="text-sm">Departments</span>
-        </Link>
+        </Link>}
 
        
 
       </div>
+      <button onClick={() => { clearSession(); navigate("/login"); }} className="mt-10 flex w-full items-center gap-3 rounded-lg p-3 text-left text-slate-300 hover:bg-slate-700">
+        <FaRightFromBracket />
+        <span className="text-sm">Logout</span>
+      </button>
     </aside>
   );
 };

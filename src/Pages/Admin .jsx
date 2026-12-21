@@ -1,12 +1,9 @@
-import React from "react";
-import { FaEdit } from "react-icons/fa";
+
+import { useEffect, useState } from "react";
 import {
-  FaUsers,
-  FaUserDoctor,
   FaHospital,
-  FaTicket,
-  FaChartLine,
-  FaClock,
+  FaUserDoctor,
+  FaUsers,
   FaPlus,
   FaTrash,
   FaCheck,
@@ -14,305 +11,621 @@ import {
   FaLocationDot,
 } from "react-icons/fa6";
 
-const Admin = () => {
-  return (
-    
-    <div className="min-h-screen bg-slate-100 p-6 md:p-10">
-      <div className="max-w-7xl mx-auto">
-        <div className="mb-8">
-          <p className="text-teal-600 font-semibold">ADMINISTRATION</p>
-          <h1 className="text-3xl font-bold text-[#102B46] mt-2">
-            Admin Dashboard
-          </h1>
-          <p className="text-slate-500 mt-2">
-            Manage hospitals, doctors and hospital operations.
-          </p>
-        </div>
+import { api, clearSession, getSessionUser } from "../services/api";
+import { useNavigate } from "react-router-dom";
 
-        <div className="bg-[#102B46] rounded-2xl p-8 text-white mb-8 flex justify-between items-center gap-5">
+const emptyHospital = {
+  name: "",
+  city: "",
+  address: "",
+  phone: "",
+  consultationFee: 150,
+  adminName: "",
+  adminEmail: "",
+  adminPhone: "",
+  adminPassword: "",
+};
+
+const Admin = () => {
+  const navigate = useNavigate();
+
+  const [hospitals, setHospitals] = useState([]);
+  const [doctors, setDoctors] = useState([]);
+  const [patients, setPatients] = useState([]);
+
+  const [form, setForm] = useState(emptyHospital);
+  const [editingId, setEditingId] = useState("");
+
+  const [showForm, setShowForm] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const admin = getSessionUser();
+
+  // LOAD ALL DATA
+  const loadData = async () => {
+    try {
+      const [hospitalResult, doctorResult, patientResult] =
+        await Promise.all([
+          api("/management/hospitals"),
+          api("/management/doctors?status=pending"),
+          api("/management/patients"),
+        ]);
+
+      setHospitals(hospitalResult.hospitals || []);
+      setDoctors(doctorResult.doctors || []);
+      setPatients(patientResult.patients || []);
+
+      setError("");
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  // CREATE OR UPDATE HOSPITAL
+  const saveHospital = async (event) => {
+    event.preventDefault();
+
+    setError("");
+    setNotice("");
+
+    if (Number(form.consultationFee) < 1) {
+      setError("Consultation fee must be at least ₹1.");
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const path = editingId
+        ? `/management/hospitals/${editingId}`
+        : "/management/hospitals";
+
+      const method = editingId ? "PATCH" : "POST";
+
+      const body = editingId
+        ? {
+            name: form.name,
+            city: form.city,
+            address: form.address,
+            phone: form.phone,
+            consultationFee: Number(form.consultationFee),
+          }
+        : {
+            name: form.name,
+            city: form.city,
+            address: form.address,
+            phone: form.phone,
+            consultationFee: Number(form.consultationFee),
+            admin: {
+              name: form.adminName,
+              email: form.adminEmail,
+              phone: form.adminPhone,
+              password: form.adminPassword,
+            },
+          };
+
+      await api(path, {
+        method,
+        body: JSON.stringify(body),
+      });
+
+      setNotice(
+        editingId
+          ? "Hospital updated successfully."
+          : "Hospital and administrator created successfully."
+      );
+
+      setForm(emptyHospital);
+      setEditingId("");
+      setShowForm(false);
+
+      await loadData();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // EDIT HOSPITAL
+  const editHospital = (hospital) => {
+    setForm({
+      ...emptyHospital,
+      name: hospital.name,
+      city: hospital.city,
+      address: hospital.address || "",
+      phone: hospital.phone || "",
+      consultationFee: hospital.consultationFee ?? 150,
+    });
+
+    setEditingId(hospital._id);
+    setShowForm(true);
+    setError("");
+    setNotice("");
+  };
+
+  // ACTIVATE / DEACTIVATE HOSPITAL
+  const changeHospitalStatus = async (hospital) => {
+    setError("");
+    setNotice("");
+
+    try {
+      const status =
+        hospital.status === "active" ? "inactive" : "active";
+
+      await api(`/management/hospitals/${hospital._id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+
+      setNotice(`Hospital ${status} successfully.`);
+
+      await loadData();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  };
+
+  // DELETE HOSPITAL
+  const deleteHospital = async (hospital) => {
+    const confirmDelete = window.confirm(
+      `Are you sure you want to delete ${hospital.name}?`
+    );
+
+    if (!confirmDelete) return;
+
+    try {
+      await api(`/management/hospitals/${hospital._id}`, {
+        method: "DELETE",
+      });
+
+      setNotice("Hospital deleted successfully.");
+
+      await loadData();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  };
+
+  // APPROVE / REJECT DOCTOR
+  const setDoctorStatus = async (doctorId, status) => {
+    try {
+      await api(`/management/doctors/${doctorId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+
+      setNotice(`Doctor ${status} successfully.`);
+
+      await loadData();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  };
+
+  // LOGOUT
+  const logout = () => {
+    clearSession();
+    navigate("/login");
+  };
+
+  return (
+    <main className="min-h-screen bg-slate-100 p-6 md:p-10">
+      <div className="mx-auto max-w-7xl">
+
+        {/* HEADER */}
+        <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-teal-300">System Overview</p>
-            <h2 className="text-3xl font-bold mt-2">Welcome, Administrator</h2>
-            <p className="text-slate-300 mt-2">
-              Manage hospitals and doctor requests from one place.
+            <p className="font-semibold text-teal-600">
+              ADMINISTRATION
+            </p>
+
+            <h1 className="mt-2 text-3xl font-bold text-[#102B46]">
+              Admin Dashboard
+            </h1>
+
+            <p className="mt-2 text-slate-500">
+              Welcome, {admin?.name || "Administrator"}.
             </p>
           </div>
-          <div className="bg-teal-500 p-5 rounded-2xl">
-            <FaHospital className="text-4xl" />
-          </div>
+
+          <button
+            onClick={logout}
+            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold"
+          >
+            Logout
+          </button>
+        </header>
+
+        {/* ERROR AND SUCCESS MESSAGE */}
+        {error && (
+          <p className="mb-4 rounded-xl bg-red-50 p-4 text-red-700">
+            {error}
+          </p>
+        )}
+
+        {notice && (
+          <p className="mb-4 rounded-xl bg-green-50 p-4 text-green-700">
+            {notice}
+          </p>
+        )}
+
+        {/* DASHBOARD CARDS */}
+        <div className="mb-8 grid gap-5 sm:grid-cols-3">
+          <Metric
+            icon={<FaHospital />}
+            label="Hospitals"
+            value={hospitals.length}
+          />
+
+          <Metric
+            icon={<FaUserDoctor />}
+            label="Pending Doctor Requests"
+            value={doctors.length}
+          />
+
+          <Metric
+            icon={<FaUsers />}
+            label="Registered Patients"
+            value={patients.length}
+          />
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
-          <div className="bg-white p-6 rounded-2xl shadow-sm">
-            <FaHospital className="text-teal-600 text-3xl mb-4" />
-            <p className="text-slate-500">Total Hospitals</p>
-            <h2 className="text-3xl font-bold text-[#102B46] mt-2">03</h2>
-          </div>
+        {/* HOSPITAL MANAGEMENT */}
+        <section className="mb-6 rounded-2xl bg-white p-6 shadow-sm">
 
-          <div className="bg-white p-6 rounded-2xl shadow-sm">
-            <FaUserDoctor className="text-teal-600 text-3xl mb-4" />
-            <p className="text-slate-500">Registered Doctors</p>
-            <h2 className="text-3xl font-bold text-[#102B46] mt-2">08</h2>
-          </div>
-
-          <div className="bg-white p-6 rounded-2xl shadow-sm">
-            <FaUsers className="text-teal-600 text-3xl mb-4" />
-            <p className="text-slate-500">Total Patients</p>
-            <h2 className="text-3xl font-bold text-[#102B46] mt-2">125</h2>
-          </div>
-
-          <div className="bg-white p-6 rounded-2xl shadow-sm">
-            <FaTicket className="text-teal-600 text-3xl mb-4" />
-            <p className="text-slate-500">Today's Tokens</p>
-            <h2 className="text-3xl font-bold text-[#102B46] mt-2">32</h2>
-          </div>
-        </div>
-
-        <div className="grid lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-2xl p-7 shadow-sm">
-            <div className="flex items-center gap-3 mb-7">
-              <FaChartLine className="text-teal-600 text-2xl" />
-              <h2 className="text-xl font-bold text-[#102B46]">
-                Hospital Overview
-              </h2>
-            </div>
-
-            <div className="space-y-6">
-              <div>
-                <div className="flex justify-between mb-2 text-sm">
-                  <span className="font-semibold">City Care Hospital</span>
-                  <span className="text-slate-500">85%</span>
-                </div>
-                <div className="bg-slate-100 h-3 rounded-full">
-                  <div className="bg-teal-500 h-3 rounded-full w-[85%]"></div>
-                </div>
-              </div>
-
-              <div>
-                <div className="flex justify-between mb-2 text-sm">
-                  <span className="font-semibold">Sunrise Medical Centre</span>
-                  <span className="text-slate-500">65%</span>
-                </div>
-                <div className="bg-slate-100 h-3 rounded-full">
-                  <div className="bg-teal-500 h-3 rounded-full w-[65%]"></div>
-                </div>
-              </div>
-
-              <div>
-                <div className="flex justify-between mb-2 text-sm">
-                  <span className="font-semibold">Green Valley Hospital</span>
-                  <span className="text-slate-500">45%</span>
-                </div>
-                <div className="bg-slate-100 h-3 rounded-full">
-                  <div className="bg-teal-500 h-3 rounded-full w-[45%]"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-7 shadow-sm">
-            <div className="flex items-center gap-3 mb-7">
-              <FaClock className="text-teal-600 text-2xl" />
-              <h2 className="text-xl font-bold text-[#102B46]">
-                System Statistics
-              </h2>
-            </div>
-
-            <div className="space-y-5">
-              <div className="bg-slate-50 rounded-xl p-5 flex justify-between">
-                <span className="text-slate-600">Average Waiting Time</span>
-                <span className="font-bold text-[#102B46]">18 min</span>
-              </div>
-              <div className="bg-slate-50 rounded-xl p-5 flex justify-between">
-                <span className="text-slate-600">Active Hospitals</span>
-                <span className="font-bold text-[#102B46]">03</span>
-              </div>
-              <div className="bg-slate-50 rounded-xl p-5 flex justify-between">
-                <span className="text-slate-600">Pending Doctor Requests</span>
-                <span className="font-bold text-orange-500">02</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl p-7 shadow-sm mt-6">
-          <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-xl font-bold text-[#102B46]">
                 Manage Hospitals
               </h2>
-              <p className="text-sm text-slate-500 mt-1">
-                Add, edit and manage registered hospitals
+
+              <p className="mt-1 text-sm text-slate-500">
+                Create hospitals and manage administrators.
               </p>
             </div>
 
-            <button className="bg-teal-600 hover:bg-teal-700 text-white px-5 py-3 rounded-xl flex items-center gap-2">
-              <FaPlus /> Add Hospital
+            <button
+              onClick={() => {
+                setEditingId("");
+                setForm(emptyHospital);
+                setShowForm(!showForm);
+                setError("");
+                setNotice("");
+              }}
+              className="flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-3 font-semibold text-white"
+            >
+              <FaPlus />
+              Add Hospital
             </button>
           </div>
 
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            <div className="border border-slate-200 rounded-2xl p-5">
-              <div className="bg-teal-50 w-12 h-12 rounded-xl flex items-center justify-center mb-4">
-                <FaHospital className="text-teal-600 text-2xl" />
-              </div>
-              <h3 className="font-bold text-[#102B46] text-lg">
-                City Care Hospital
-              </h3>
-              <p className="text-sm text-slate-500 flex items-center gap-2 mt-2">
-                <FaLocationDot /> Trivandrum
-              </p>
-              <div className="flex justify-between text-sm mt-4">
-                <span className="text-slate-500">Doctors: 03</span>
-                <span className="text-green-600 font-semibold">Active</span>
-              </div>
-              <div className="flex gap-3 mt-5">
-                <button className="flex-1 bg-blue-50 text-blue-600 py-2 rounded-lg flex items-center justify-center gap-2">
-                  <FaEdit /> Edit
-                </button>
-                <button className="flex-1 bg-red-50 text-red-500 py-2 rounded-lg flex items-center justify-center gap-2">
-                  <FaTrash /> Delete
-                </button>
-              </div>
-            </div>
+          {/* HOSPITAL FORM */}
+          {showForm && (
+            <form
+              onSubmit={saveHospital}
+              className="mb-6 grid gap-4 rounded-xl bg-slate-50 p-5 sm:grid-cols-2"
+            >
+              <Input
+                label="Hospital name"
+                value={form.name}
+                onChange={(value) =>
+                  setForm({ ...form, name: value })
+                }
+                required
+              />
 
-            <div className="border border-slate-200 rounded-2xl p-5">
-              <div className="bg-teal-50 w-12 h-12 rounded-xl flex items-center justify-center mb-4">
-                <FaHospital className="text-teal-600 text-2xl" />
-              </div>
-              <h3 className="font-bold text-[#102B46] text-lg">
-                Sunrise Medical Centre
-              </h3>
-              <p className="text-sm text-slate-500 flex items-center gap-2 mt-2">
-                <FaLocationDot /> Kochi
-              </p>
-              <div className="flex justify-between text-sm mt-4">
-                <span className="text-slate-500">Doctors: 03</span>
-                <span className="text-green-600 font-semibold">Active</span>
-              </div>
-              <div className="flex gap-3 mt-5">
-                <button className="flex-1 bg-blue-50 text-blue-600 py-2 rounded-lg flex items-center justify-center gap-2">
-                  <FaEdit /> Edit
-                </button>
-                <button className="flex-1 bg-red-50 text-red-500 py-2 rounded-lg flex items-center justify-center gap-2">
-                  <FaTrash /> Delete
-                </button>
-              </div>
-            </div>
+              <Input
+                label="City"
+                value={form.city}
+                onChange={(value) =>
+                  setForm({ ...form, city: value })
+                }
+                required
+              />
 
-            <div className="border border-slate-200 rounded-2xl p-5">
-              <div className="bg-teal-50 w-12 h-12 rounded-xl flex items-center justify-center mb-4">
-                <FaHospital className="text-teal-600 text-2xl" />
-              </div>
-              <h3 className="font-bold text-[#102B46] text-lg">
-                Green Valley Hospital
-              </h3>
-              <p className="text-sm text-slate-500 flex items-center gap-2 mt-2">
-                <FaLocationDot /> Kollam
-              </p>
-              <div className="flex justify-between text-sm mt-4">
-                <span className="text-slate-500">Doctors: 02</span>
-                <span className="text-green-600 font-semibold">Active</span>
-              </div>
-              <div className="flex gap-3 mt-5">
-                <button className="flex-1 bg-blue-50 text-blue-600 py-2 rounded-lg flex items-center justify-center gap-2">
-                  <FaEdit /> Edit
-                </button>
-                <button className="flex-1 bg-red-50 text-red-500 py-2 rounded-lg flex items-center justify-center gap-2">
-                  <FaTrash /> Delete
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+              <Input
+                label="Address"
+                value={form.address}
+                onChange={(value) =>
+                  setForm({ ...form, address: value })
+                }
+              />
 
-        <div className="bg-white rounded-2xl p-7 shadow-sm mt-6">
-          <div className="mb-6">
-            <p className="text-teal-600 text-sm font-semibold">
-              DOCTOR MANAGEMENT
+              <Input
+                label="Phone"
+                value={form.phone}
+                onChange={(value) =>
+                  setForm({ ...form, phone: value })
+                }
+              />
+
+              {/* NEW CONSULTATION FEE FIELD */}
+              <Input
+                label="Consultation Fee (₹)"
+                type="number"
+                value={form.consultationFee}
+                onChange={(value) =>
+                  setForm({ ...form, consultationFee: value })
+                }
+                required
+                min="1"
+              />
+
+              {!editingId && (
+                <>
+                  <h3 className="font-semibold text-[#102B46] sm:col-span-2">
+                    Initial Hospital Administrator
+                  </h3>
+
+                  <Input
+                    label="Administrator name"
+                    value={form.adminName}
+                    onChange={(value) =>
+                      setForm({ ...form, adminName: value })
+                    }
+                    required
+                  />
+
+                  <Input
+                    label="Administrator email"
+                    type="email"
+                    value={form.adminEmail}
+                    onChange={(value) =>
+                      setForm({ ...form, adminEmail: value })
+                    }
+                    required
+                  />
+
+                  <Input
+                    label="Administrator phone"
+                    value={form.adminPhone}
+                    onChange={(value) =>
+                      setForm({ ...form, adminPhone: value })
+                    }
+                  />
+
+                  <Input
+                    label="Initial password (8+ characters)"
+                    type="password"
+                    value={form.adminPassword}
+                    onChange={(value) =>
+                      setForm({ ...form, adminPassword: value })
+                    }
+                    required
+                    minLength={8}
+                  />
+                </>
+              )}
+
+              <div className="flex gap-3 sm:col-span-2">
+                <button
+                  disabled={busy}
+                  className="rounded-lg bg-teal-600 px-5 py-3 font-semibold text-white disabled:opacity-60"
+                >
+                  {busy
+                    ? "Saving..."
+                    : editingId
+                    ? "Save changes"
+                    : "Create hospital"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowForm(false);
+                    setEditingId("");
+                    setForm(emptyHospital);
+                  }}
+                  className="rounded-lg border px-5 py-3"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* HOSPITAL LIST */}
+          {hospitals.length === 0 ? (
+            <p className="rounded-xl bg-slate-50 p-6 text-center text-slate-500">
+              No hospitals have been created.
             </p>
-            <h2 className="text-xl font-bold text-[#102B46] mt-2">
-              Doctor Registration Requests
-            </h2>
-            <p className="text-sm text-slate-500 mt-1">
-              Review hospital joining requests submitted by doctors.
+          ) : (
+            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {hospitals.map((hospital) => (
+                <article
+                  key={hospital._id}
+                  className="rounded-2xl border border-slate-200 p-5"
+                >
+                  <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-teal-50 text-2xl text-teal-600">
+                    <FaHospital />
+                  </div>
+
+                  <h3 className="text-lg font-bold text-[#102B46]">
+                    {hospital.name}
+                  </h3>
+
+                  <p className="mt-2 flex items-center gap-2 text-sm text-slate-500">
+                    <FaLocationDot />
+                    {hospital.city}
+                  </p>
+
+                  <p className="mt-2 text-sm font-semibold text-teal-700">
+                    Consultation Fee: ₹{hospital.consultationFee ?? 150}
+                  </p>
+
+                  <p className="mt-3 text-sm capitalize text-slate-600">
+                    Status: {hospital.status}
+                  </p>
+
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    <button
+                      onClick={() => editHospital(hospital)}
+                      className="rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700"
+                    >
+                      Edit
+                    </button>
+
+                    <button
+                      onClick={() => changeHospitalStatus(hospital)}
+                      className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold"
+                    >
+                      {hospital.status === "active"
+                        ? "Deactivate"
+                        : "Activate"}
+                    </button>
+
+                    <button
+                      onClick={() => deleteHospital(hospital)}
+                      className="flex items-center gap-1 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700"
+                    >
+                      <FaTrash />
+                      Delete
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* DOCTOR MANAGEMENT */}
+        <section className="rounded-2xl bg-white p-6 shadow-sm">
+
+          <h2 className="text-xl font-bold text-[#102B46]">
+            Doctor Registration Requests
+          </h2>
+
+          <p className="mb-5 mt-1 text-sm text-slate-500">
+            Approve doctors to make them available for appointments.
+          </p>
+
+          {doctors.length === 0 ? (
+            <p className="rounded-xl bg-slate-50 p-6 text-center text-slate-500">
+              No pending doctor requests.
             </p>
-          </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[700px] text-left text-sm">
+                <thead>
+                  <tr className="border-b text-slate-500">
+                    <th className="p-3">Doctor</th>
+                    <th className="p-3">Specialization</th>
+                    <th className="p-3">Hospital</th>
+                    <th className="p-3">Department</th>
+                    <th className="p-3">Actions</th>
+                  </tr>
+                </thead>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left min-w-85">
-              <thead className="bg-slate-100 text-slate-600">
-                <tr>
-                  <th className="p-4">Doctor</th>
-                  <th className="p-4">Specialization</th>
-                  <th className="p-4">Hospital</th>
-                  <th className="p-4">Experience</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4">Action</th>
-                </tr>
-              </thead>
+                <tbody>
+                  {doctors.map((doctor) => (
+                    <tr
+                      key={doctor._id}
+                      className="border-b last:border-0"
+                    >
+                      <td className="p-3">
+                        <strong>{doctor.name}</strong>
+                        <div className="text-slate-500">
+                          {doctor.email}
+                        </div>
+                      </td>
 
-              <tbody>
-                <tr className="border-b">
-                  <td className="p-4">
-                    <p className="font-semibold text-[#102B46]">
-                      Dr. Arun Kumar
-                    </p>
-                    <p className="text-xs text-slate-500">arun@gmail.com</p>
-                  </td>
-                  <td className="p-4">Cardiology</td>
-                  <td className="p-4">City Care Hospital</td>
-                  <td className="p-4">3 Years</td>
-                  <td className="p-4">
-                    <span className="bg-orange-100 text-orange-600 px-3 py-1 rounded-full text-xs font-semibold">
-                      Pending
-                    </span>
-                  </td>
-                  <td className="p-4">
-                    <div className="flex gap-2">
-                      <button className="bg-green-50 text-green-600 px-3 py-2 rounded-lg flex items-center gap-1">
-                        <FaCheck /> Approve
-                      </button>
-                      <button className="bg-red-50 text-red-500 px-3 py-2 rounded-lg flex items-center gap-1">
-                        <FaXmark /> Reject
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                      <td className="p-3">
+                        {doctor.specialization}
+                      </td>
 
-                <tr>
-                  <td className="p-4">
-                    <p className="font-semibold text-[#102B46]">
-                      Dr. Meera Nair
-                    </p>
-                    <p className="text-xs text-slate-500">meera@gmail.com</p>
-                  </td>
-                  <td className="p-4">Neurology</td>
-                  <td className="p-4">Sunrise Medical Centre</td>
-                  <td className="p-4">5 Years</td>
-                  <td className="p-4">
-                    <span className="bg-orange-100 text-orange-600 px-3 py-1 rounded-full text-xs font-semibold">
-                      Pending
-                    </span>
-                  </td>
-                  <td className="p-4">
-                    <div className="flex gap-2">
-                      <button className="bg-green-50 text-green-600 px-3 py-2 rounded-lg flex items-center gap-1">
-                        <FaCheck /> Approve
-                      </button>
-                      <button className="bg-red-50 text-red-500 px-3 py-2 rounded-lg flex items-center gap-1">
-                        <FaXmark /> Reject
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+                      <td className="p-3">
+                        {doctor.hospitalId?.name || "—"}
+                      </td>
+
+                      <td className="p-3">
+                        {doctor.departmentId?.name || "—"}
+                      </td>
+
+                      <td className="p-3">
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() =>
+                              setDoctorStatus(doctor._id, "active")
+                            }
+                            className="flex items-center gap-1 rounded-lg bg-green-50 px-3 py-2 text-green-700"
+                          >
+                            <FaCheck />
+                            Approve
+                          </button>
+
+                          <button
+                            onClick={() =>
+                              setDoctorStatus(doctor._id, "rejected")
+                            }
+                            className="flex items-center gap-1 rounded-lg bg-red-50 px-3 py-2 text-red-700"
+                          >
+                            <FaXmark />
+                            Reject
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
       </div>
-    </div>
+    </main>
   );
 };
+
+// DASHBOARD METRIC
+function Metric({ icon, label, value }) {
+  return (
+    <section className="rounded-2xl bg-white p-6 shadow-sm">
+      <div className="mb-4 text-3xl text-teal-600">
+        {icon}
+      </div>
+
+      <p className="text-slate-500">{label}</p>
+
+      <p className="mt-2 text-3xl font-bold text-[#102B46]">
+        {value}
+      </p>
+    </section>
+  );
+}
+
+// INPUT COMPONENT
+function Input({
+  label,
+  value,
+  onChange,
+  type = "text",
+  required = false,
+  minLength,
+  min,
+}) {
+  return (
+    <label className="block text-sm font-semibold text-slate-700">
+      {label}
+
+      <input
+        type={type}
+        required={required}
+        minLength={minLength}
+        min={min}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="mt-2 w-full rounded-lg border border-slate-200 bg-white p-3 font-normal"
+      />
+    </label>
+  );
+}
 
 export default Admin;

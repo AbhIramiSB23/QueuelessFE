@@ -1,67 +1,179 @@
+import {
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+} from "react-router-dom";
 
-import React from 'react'
-import {  Routes, Route } from 'react-router-dom'
+import RegisterWalkin from "./Components/RegisterWalkin";
 
-import Header from './Components/Header'
+import Hospitaldashboard from "./Hospital dashboard/Hospitadashboard";
+import DoctorManagement from "./Hospital dashboard/DoctorManagement";
+import PatientManagement from "./Hospital dashboard/PatientManagement";
+import QueueManagement from "./Hospital dashboard/QueueManagement";
+import Department from "./Hospital dashboard/Department";
 
-import Home from './Pages/Home'
-import Login from './Pages/Login'
-import Register from './Pages/Register'
-import PatientDashboard from './Pages/PatientDashboard'
-import Booking from './Pages/Booking'
-import BookToken from './Pages/BookToken '
-import QueueTracking from './Pages/QueueTracking'
-import Chatbot from './Pages/Chatbot'
-import Hospitaldashboard from './Hospital dashboard/Hospitadashboard'
-import RegisterWalkin from './Components/RegisterWalkin'
-import Admin from './Pages/Admin '
+import Admin from "./Pages/Admin ";
+import BookToken from "./Pages/BookToken ";
+import Booking from "./Pages/Booking";
+import Chatbot from "./Pages/Chatbot";
+import Home from "./Pages/Home";
+import Login from "./Pages/Login";
+import PatientDashboard from "./Pages/PatientDashboard";
+import QueueTracking from "./Pages/QueueTracking";
+import Register from "./Pages/Register";
+import PaymentSuccess from "./Components/PaymentSucess";
+import {
+  getSessionUser,
+} from "./services/api";
 
-import Footer from './Components/Footer'
-import DoctorManagement from './Hospital dashboard/DoctorManagement'
-import PatientManagement from './Hospital dashboard/PatientManagement'
-import QueueManagement from './Hospital dashboard/QueueManagement'
+// CHECK LOGIN AND ROLE
+function RequireRoles({ roles }) {
+  const user = getSessionUser();
 
-import Department from './Hospital dashboard/Department'
-import HospitalSidebar from './Hospital dashboard/HospitalSidebar'
+  const token = localStorage.getItem("queuelessToken");
 
+  if (!user || !token) {
+    return <Navigate to="/login" replace />;
+  }
 
+  if (roles && !roles.includes(user.role)) {
+    const destinations = {
+      admin: "/admin",
+      hospitalAdmin: "/hospital-dashboard",
+      doctor: "/hospital-dashboard",
+      patient: "/patient-dashboard",
+    };
 
+    return (
+      <Navigate
+        to={destinations[user.role] || "/"}
+        replace
+      />
+    );
+  }
 
-
-
-const App = () => {
-  return (
-    <>
-      
-
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/patient-dashboard" element={<PatientDashboard />} />
-        <Route path="/booking" element={<Booking />} />
-        <Route path="/book-token" element={<BookToken />} />
-        <Route path="/queue-tracking" element={<QueueTracking />} />
-        <Route path="/chatbot" element={<Chatbot />} />
-      
-        <Route path="/register-walkin" element={<RegisterWalkin />} />
-
-
-        <Route path="/hospital-dashboard" element={<Hospitaldashboard />} />
-        <Route path="/doctor-management" element={<DoctorManagement />} />
-        <Route path="/patient-management" element={<PatientManagement />} />
-        <Route path="/queue-management" element={<QueueManagement />} />
-        
-        <Route path="/department" element={<Department />} />
-        <Route path="/sidebar" element={<HospitalSidebar />} />
-
-
-        <Route path="/admin" element={<Admin />} />
-      </Routes>
-
-      
-    </>
-  )
+  return <Outlet />;
 }
 
-export default App
+function App() {
+  return (
+    <Routes>
+
+      {/* PUBLIC PAGES */}
+      <Route path="/" element={<Home />} />
+
+      <Route path="/login" element={<Login />} />
+
+      <Route path="/register" element={<Register />} />
+
+      <Route path="/chatbot" element={<Chatbot />} />
+
+      {/* PATIENT */}
+      <Route element={<RequireRoles roles={["patient"]} />}>
+
+        <Route
+          path="/patient-dashboard"
+          element={<PatientDashboard />}
+        />
+
+        <Route
+          path="/booking"
+          element={<Booking />}
+        />
+
+      </Route>
+
+      {/* AUTHENTICATED USERS */}
+      <Route element={<RequireRoles />}>
+
+        <Route
+          path="/book-token"
+          element={<BookToken />}
+        />
+
+        <Route
+          path="/queue-tracking"
+          element={<QueueTracking />}
+        />
+
+      </Route>
+
+      {/* HOSPITAL ADMIN */}
+      <Route
+        element={
+          <RequireRoles roles={["hospitalAdmin"]} />
+        }
+      >
+
+        <Route
+          path="/register-walkin"
+          element={<RegisterWalkin />}
+        />
+
+        <Route
+          path="/patient-management"
+          element={<PatientManagement />}
+        />
+
+        <Route
+          path="/department"
+          element={<Department />}
+        />
+
+      </Route>
+
+      {/* HOSPITAL ADMIN AND DOCTOR */}
+      <Route
+        element={
+          <RequireRoles
+            roles={["hospitalAdmin", "doctor"]}
+          />
+        }
+      >
+
+        <Route
+          path="/hospital-dashboard"
+          element={<Hospitaldashboard />}
+        />
+
+        <Route
+          path="/doctor-management"
+          element={<DoctorManagement />}
+        />
+
+        <Route
+          path="/queue-management"
+          element={<QueueManagement />}
+        />
+
+      </Route>
+
+      {/* ADMIN */}
+      <Route
+        element={<RequireRoles roles={["admin"]} />}
+      >
+
+        <Route
+          path="/admin"
+          element={<Admin />}
+        />
+
+      </Route>
+
+      {/* INVALID ROUTE */}
+      <Route
+        path="*"
+        element={<Navigate to="/" replace />}
+      />
+
+      <Route
+  path="/payment-success"
+  element={<PaymentSuccess />}
+/>
+
+    </Routes>
+  );
+}
+
+export default App;

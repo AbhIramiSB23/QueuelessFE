@@ -1,282 +1,194 @@
-import React from "react";
-import HospitalSidebar from "../Hospital dashboard/HospitalSidebar";
-import {
-  FaHeartPulse,
-  FaBone,
-  FaBrain,
-  FaChild,
-  FaEye,
-  FaStethoscope,
-  FaEarListen,
-  FaPerson,
-} from "react-icons/fa6";
 
-const Department = () => {
+import { useEffect, useState } from "react";
+import HospitalSidebar from "./HospitalSidebar";
+import { api } from "../services/api";
+
+export default function Department() {
+  const [departments, setDepartments] = useState([]);
+  const [form, setForm] = useState({ name: "", description: "" });
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const loadDepartments = async () => {
+    const result = await api("/management/departments");
+    setDepartments(result.departments || []);
+  };
+
+  useEffect(() => {
+    let active = true;
+
+    api("/management/departments")
+      .then((result) => {
+        if (active) setDepartments(result.departments || []);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const createDepartment = async (event) => {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setBusy(true);
+
+    try {
+      await api("/management/departments", {
+        method: "POST",
+        body: JSON.stringify({
+          name: form.name.trim(),
+          description: form.description.trim(),
+        }),
+      });
+
+      setForm({ name: "", description: "" });
+      setNotice("Department added successfully.");
+      await loadDepartments();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleDepartment = async (department) => {
+    setError("");
+    setNotice("");
+
+    try {
+      await api(`/management/departments/${department._id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          active: !department.active,
+        }),
+      });
+
+      setNotice(
+        `${department.name} ${
+          department.active ? "deactivated" : "activated"
+        } successfully.`
+      );
+
+      await loadDepartments();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-slate-100 flex">
+    <div className="min-h-screen bg-slate-100 md:flex">
       <HospitalSidebar />
 
-      <div className="flex-1 p-6 md:p-10">
-        <div className="max-w-7xl mx-auto">
+      <main className="min-w-0 flex-1 p-6 md:p-10">
+        <div className="mx-auto max-w-7xl">
+          <h1 className="text-3xl font-bold text-[#102B46]">
+            Department Management
+          </h1>
 
-          <div className="flex justify-between items-center mb-8">
-            <div>
-              <h1 className="text-3xl font-bold text-[#102B46]">
-                Department Management
-              </h1>
-              <p className="text-gray-500 mt-2">
-                Manage all hospital departments
-              </p>
-            </div>
+          <p className="mt-2 text-slate-500">
+            Manage departments in your hospital.
+          </p>
 
-            <button className="bg-teal-600 text-white px-6 py-3 rounded-xl">
-              + Add Department
+          {error && (
+            <p className="mt-5 rounded-xl bg-red-50 p-4 text-red-700">
+              {error}
+            </p>
+          )}
+
+          {notice && (
+            <p className="mt-5 rounded-xl bg-green-50 p-4 text-green-700">
+              {notice}
+            </p>
+          )}
+
+          <form
+            onSubmit={createDepartment}
+            className="mt-7 grid gap-4 rounded-2xl bg-white p-6 shadow-sm md:grid-cols-[1fr_2fr_auto]"
+          >
+            <input
+              required
+              maxLength={100}
+              value={form.name}
+              onChange={(event) =>
+                setForm({ ...form, name: event.target.value })
+              }
+              placeholder="Department name"
+              className="rounded-xl border border-slate-200 px-4 py-3"
+            />
+
+            <input
+              maxLength={500}
+              value={form.description}
+              onChange={(event) =>
+                setForm({ ...form, description: event.target.value })
+              }
+              placeholder="Description (optional)"
+              className="rounded-xl border border-slate-200 px-4 py-3"
+            />
+
+            <button
+              disabled={busy}
+              className="rounded-xl bg-teal-600 px-6 py-3 font-semibold text-white disabled:opacity-60"
+            >
+              {busy ? "Adding..." : "Add Department"}
             </button>
-          </div>
+          </form>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+          <section className="mt-7 rounded-2xl bg-white p-6 shadow-sm">
+            <h2 className="mb-5 text-xl font-bold text-[#102B46]">
+              Departments ({departments.length})
+            </h2>
 
-            <div className="bg-white p-6 rounded-2xl shadow-sm">
-              <p className="text-gray-500 text-sm">Total Departments</p>
-              <h2 className="text-3xl font-bold text-[#102B46] mt-2">8</h2>
-            </div>
+            {departments.length === 0 ? (
+              <p className="rounded-xl bg-slate-50 p-7 text-center text-slate-500">
+                No departments yet.
+              </p>
+            ) : (
+              <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                {departments.map((department) => (
+                  <article
+                    key={department._id}
+                    className="rounded-2xl border border-slate-200 p-5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                          department.active
+                            ? "bg-green-50 text-green-700"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {department.active ? "Active" : "Inactive"}
+                      </span>
 
-            <div className="bg-white p-6 rounded-2xl shadow-sm">
-              <p className="text-gray-500 text-sm">Active Departments</p>
-              <h2 className="text-3xl font-bold text-[#102B46] mt-2">8</h2>
-            </div>
+                      <button
+                        type="button"
+                        onClick={() => toggleDepartment(department)}
+                        className="text-sm font-semibold text-teal-700"
+                      >
+                        {department.active ? "Deactivate" : "Activate"}
+                      </button>
+                    </div>
 
-            <div className="bg-white p-6 rounded-2xl shadow-sm">
-              <p className="text-gray-500 text-sm">Total Doctors</p>
-              <h2 className="text-3xl font-bold text-[#102B46] mt-2">24</h2>
-            </div>
+                    <h3 className="mt-4 text-lg font-bold text-[#102B46]">
+                      {department.name}
+                    </h3>
 
-            <div className="bg-white p-6 rounded-2xl shadow-sm">
-              <p className="text-gray-500 text-sm">Total Patients</p>
-              <h2 className="text-3xl font-bold text-[#102B46] mt-2">775</h2>
-            </div>
-
-          </div>
-
-          <div className="bg-white p-6 rounded-2xl shadow-sm">
-            <div className="flex justify-between items-center mb-6">
-              <div>
-                <h2 className="text-xl font-bold text-[#102B46]">
-                  All Departments
-                </h2>
-                <p className="text-sm text-gray-500 mt-1">
-                  Overview of hospital departments
-                </p>
+                    <p className="mt-2 text-sm text-slate-500">
+                      {department.description || "No description provided."}
+                    </p>
+                  </article>
+                ))}
               </div>
-
-              <input
-                type="text"
-                placeholder="Search departments..."
-                className="border border-gray-200 rounded-xl px-4 py-3 outline-none"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-
-              <div className="border border-gray-100 rounded-2xl p-5">
-                <div className="flex justify-between items-center">
-                  <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-xl">
-                    <FaHeartPulse />
-                  </div>
-                  <span className="bg-green-50 text-green-600 text-xs px-3 py-1 rounded-full">
-                    Active
-                  </span>
-                </div>
-                <h3 className="text-lg font-bold text-[#102B46] mt-4">Cardiology</h3>
-                <p className="text-sm text-gray-500 mt-1">Heart and cardiovascular care</p>
-                <div className="grid grid-cols-2 gap-3 mt-5 pt-4 border-t">
-                  <div>
-                    <p className="text-xs text-gray-500">Doctors</p>
-                    <p className="text-xl font-bold text-[#102B46]">4</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Patients</p>
-                    <p className="text-xl font-bold text-[#102B46]">120</p>
-                  </div>
-                </div>
-                
-              </div>
-
-              <div className="border border-gray-100 rounded-2xl p-5">
-                <div className="flex justify-between items-center">
-                  <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-xl">
-                    <FaBone />
-                  </div>
-                  <span className="bg-green-50 text-green-600 text-xs px-3 py-1 rounded-full">
-                    Active
-                  </span>
-                </div>
-                <h3 className="text-lg font-bold text-[#102B46] mt-4">Orthopedics</h3>
-                <p className="text-sm text-gray-500 mt-1">Bone and joint treatment</p>
-                <div className="grid grid-cols-2 gap-3 mt-5 pt-4 border-t">
-                  <div>
-                    <p className="text-xs text-gray-500">Doctors</p>
-                    <p className="text-xl font-bold text-[#102B46]">3</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Patients</p>
-                    <p className="text-xl font-bold text-[#102B46]">95</p>
-                  </div>
-                </div>
-               
-              </div>
-
-              <div className="border border-gray-100 rounded-2xl p-5">
-                <div className="flex justify-between items-center">
-                  <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-xl">
-                    <FaBrain />
-                  </div>
-                  <span className="bg-green-50 text-green-600 text-xs px-3 py-1 rounded-full">
-                    Active
-                  </span>
-                </div>
-                <h3 className="text-lg font-bold text-[#102B46] mt-4">Neurology</h3>
-                <p className="text-sm text-gray-500 mt-1">Brain and nervous system care</p>
-                <div className="grid grid-cols-2 gap-3 mt-5 pt-4 border-t">
-                  <div>
-                    <p className="text-xs text-gray-500">Doctors</p>
-                    <p className="text-xl font-bold text-[#102B46]">3</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Patients</p>
-                    <p className="text-xl font-bold text-[#102B46]">80</p>
-                  </div>
-                </div>
-              
-              </div>
-
-              <div className="border border-gray-100 rounded-2xl p-5">
-                <div className="flex justify-between items-center">
-                  <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-xl">
-                    <FaChild />
-                  </div>
-                  <span className="bg-green-50 text-green-600 text-xs px-3 py-1 rounded-full">
-                    Active
-                  </span>
-                </div>
-                <h3 className="text-lg font-bold text-[#102B46] mt-4">Pediatrics</h3>
-                <p className="text-sm text-gray-500 mt-1">Healthcare for children</p>
-                <div className="grid grid-cols-2 gap-3 mt-5 pt-4 border-t">
-                  <div>
-                    <p className="text-xs text-gray-500">Doctors</p>
-                    <p className="text-xl font-bold text-[#102B46]">4</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Patients</p>
-                    <p className="text-xl font-bold text-[#102B46]">110</p>
-                  </div>
-                </div>
-               
-              </div>
-
-              <div className="border border-gray-100 rounded-2xl p-5">
-                <div className="flex justify-between items-center">
-                  <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-xl">
-                    <FaEye />
-                  </div>
-                  <span className="bg-green-50 text-green-600 text-xs px-3 py-1 rounded-full">
-                    Active
-                  </span>
-                </div>
-                <h3 className="text-lg font-bold text-[#102B46] mt-4">Ophthalmology</h3>
-                <p className="text-sm text-gray-500 mt-1">Eye care and treatment</p>
-                <div className="grid grid-cols-2 gap-3 mt-5 pt-4 border-t">
-                  <div>
-                    <p className="text-xs text-gray-500">Doctors</p>
-                    <p className="text-xl font-bold text-[#102B46]">2</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Patients</p>
-                    <p className="text-xl font-bold text-[#102B46]">65</p>
-                  </div>
-                </div>
-                
-              </div>
-
-              <div className="border border-gray-100 rounded-2xl p-5">
-                <div className="flex justify-between items-center">
-                  <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-xl">
-                    <FaStethoscope />
-                  </div>
-                  <span className="bg-green-50 text-green-600 text-xs px-3 py-1 rounded-full">
-                    Active
-                  </span>
-                </div>
-                <h3 className="text-lg font-bold text-[#102B46] mt-4">General Medicine</h3>
-                <p className="text-sm text-gray-500 mt-1">General health consultation</p>
-                <div className="grid grid-cols-2 gap-3 mt-5 pt-4 border-t">
-                  <div>
-                    <p className="text-xs text-gray-500">Doctors</p>
-                    <p className="text-xl font-bold text-[#102B46]">4</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Patients</p>
-                    <p className="text-xl font-bold text-[#102B46]">160</p>
-                  </div>
-                </div>
-                
-              </div>
-
-              <div className="border border-gray-100 rounded-2xl p-5">
-                <div className="flex justify-between items-center">
-                  <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-xl">
-                    <FaEarListen />
-                  </div>
-                  <span className="bg-green-50 text-green-600 text-xs px-3 py-1 rounded-full">
-                    Active
-                  </span>
-                </div>
-                <h3 className="text-lg font-bold text-[#102B46] mt-4">ENT</h3>
-                <p className="text-sm text-gray-500 mt-1">Ear, nose and throat treatment</p>
-                <div className="grid grid-cols-2 gap-3 mt-5 pt-4 border-t">
-                  <div>
-                    <p className="text-xs text-gray-500">Doctors</p>
-                    <p className="text-xl font-bold text-[#102B46]">2</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Patients</p>
-                    <p className="text-xl font-bold text-[#102B46]">55</p>
-                  </div>
-                </div>
-                
-              </div>
-
-              <div className="border border-gray-100 rounded-2xl p-5">
-                <div className="flex justify-between items-center">
-                  <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-xl">
-                    <FaPerson />
-                  </div>
-                  <span className="bg-green-50 text-green-600 text-xs px-3 py-1 rounded-full">
-                    Active
-                  </span>
-                </div>
-                <h3 className="text-lg font-bold text-[#102B46] mt-4">Gynecology</h3>
-                <p className="text-sm text-gray-500 mt-1">Women's health and maternity care</p>
-                <div className="grid grid-cols-2 gap-3 mt-5 pt-4 border-t">
-                  <div>
-                    <p className="text-xs text-gray-500">Doctors</p>
-                    <p className="text-xl font-bold text-[#102B46]">2</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500">Patients</p>
-                    <p className="text-xl font-bold text-[#102B46]">90</p>
-                  </div>
-                </div>
-               
-              </div>
-
-            </div>
-          </div>
-
+            )}
+          </section>
         </div>
-      </div>
+      </main>
     </div>
   );
-};
-
-export default Department;
+}

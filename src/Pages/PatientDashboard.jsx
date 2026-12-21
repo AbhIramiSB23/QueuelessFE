@@ -1,317 +1,363 @@
 
-import React from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+
 import {
   FaCalendarCheck,
   FaClock,
   FaTicket,
   FaHospital,
   FaArrowRight,
-  FaComments,
-  FaStar,
-  FaUser,
-  FaStethoscope,
-  FaHeart
-} from 'react-icons/fa6'
+  FaRightFromBracket,
+  FaHouse,
+} from "react-icons/fa6";
 
-const PatientDashboard = () => {
+import {
+  api,
+  clearSession,
+  getSessionUser,
+  rememberAppointment,
+} from "../services/api";
+
+export default function PatientDashboard() {
+  const navigate = useNavigate();
+  const user = getSessionUser();
+
+  const [appointments, setAppointments] = useState([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+
+    api("/appointments/mine")
+      .then(({ appointments: records }) => {
+        if (active) setAppointments(records || []);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const activeAppointment = useMemo(
+    () =>
+      appointments.find((appointment) =>
+        ["waiting", "consulting"].includes(appointment.status)
+      ),
+    [appointments]
+  );
+
+  const activeCount = appointments.filter((appointment) =>
+    ["waiting", "consulting"].includes(appointment.status)
+  ).length;
+
+  // LOGOUT
+  const handleLogout = () => {
+    clearSession();
+    sessionStorage.removeItem("queuelessAppointmentId");
+    navigate("/login");
+  };
+
+  // TRACK APPOINTMENT
+  const trackAppointment = (id) => {
+    rememberAppointment(id);
+    navigate("/queue-tracking");
+  };
+
   return (
     <div className="min-h-screen bg-slate-100">
 
-      <header className="bg-[#102B46] text-white px-8 py-5 flex justify-between items-center">
-        <h1 className="text-2xl font-bold">
-          Queue<span className="text-teal-400">Less</span>
-        </h1>
+      {/* HEADER */}
+      <header className="flex items-center justify-between bg-[#102B46] px-6 py-5 text-white md:px-8">
 
-        <div className="flex items-center gap-5">
-          <span className="text-sm text-slate-300">Welcome, Patient</span>
-          <div className="w-10 h-10 rounded-full bg-teal-600 flex items-center justify-center">
-            <FaUser />
-          </div>
+        <Link to="/" className="text-2xl font-bold">
+          Queue<span className="text-teal-400">Less</span>
+        </Link>
+
+        <div className="flex items-center gap-3">
+
+          {/* USER NAME */}
+          <span className="hidden text-sm text-slate-300 sm:inline">
+            Welcome, {user?.name || "Patient"}
+          </span>
+
+          {/* HOME BUTTON */}
+          <Link
+            to="/"
+            className="flex items-center gap-2 rounded-lg border border-teal-400 px-3 py-2 text-sm font-semibold text-teal-300 transition hover:bg-teal-600 hover:text-white"
+          >
+            <FaHouse />
+            Home
+          </Link>
+
+          {/* LOGOUT BUTTON */}
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex items-center gap-2 rounded-lg border border-slate-500 px-3 py-2 text-sm transition hover:bg-red-600"
+          >
+            <FaRightFromBracket />
+            Logout
+          </button>
+
         </div>
       </header>
 
-      <main className="p-8">
+      <main className="p-6 md:p-8">
 
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+        {/* PAGE HEADING */}
+        <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-center">
+
           <div>
-            <h2 className="text-3xl font-bold text-[#102B46]">Patient Dashboard</h2>
-            <p className="text-slate-500 mt-2">Manage your appointments and track your tokens</p>
-          </div>
+            <h1 className="text-3xl font-bold text-[#102B46]">
+              Patient Dashboard
+            </h1>
 
-          <Link to="/booking" className="bg-teal-600 hover:bg-teal-700 text-white px-6 py-3 rounded-lg font-semibold flex items-center gap-2">
-            <FaCalendarCheck />
-            Book Appointment
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-slate-500 text-sm">Total Tokens</p>
-                <h3 className="text-3xl font-bold text-[#102B46] mt-2">08</h3>
-              </div>
-              <div className="bg-blue-100 text-blue-700 p-4 rounded-lg">
-                <FaTicket size={22} />
-              </div>
-            </div>
-            <p className="text-sm text-slate-400 mt-4">Your total generated tokens</p>
-          </div>
-
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-slate-500 text-sm">Waiting Time</p>
-                <h3 className="text-3xl font-bold text-[#102B46] mt-2">20 min</h3>
-              </div>
-              <div className="bg-orange-100 text-orange-600 p-4 rounded-lg">
-                <FaClock size={22} />
-              </div>
-            </div>
-            <p className="text-sm text-slate-400 mt-4">Estimated waiting time</p>
-          </div>
-
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-slate-500 text-sm">Appointments</p>
-                <h3 className="text-3xl font-bold text-[#102B46] mt-2">03</h3>
-              </div>
-              <div className="bg-green-100 text-green-700 p-4 rounded-lg">
-                <FaCalendarCheck size={22} />
-              </div>
-            </div>
-            <p className="text-sm text-slate-400 mt-4">Your booked appointments</p>
-          </div>
-
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-slate-500 text-sm">Departments</p>
-                <h3 className="text-3xl font-bold text-[#102B46] mt-2">06</h3>
-              </div>
-              <div className="bg-purple-100 text-purple-700 p-4 rounded-lg">
-                <FaHospital size={22} />
-              </div>
-            </div>
-            <p className="text-sm text-slate-400 mt-4">Available hospital departments</p>
-          </div>
-
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-
-          <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="text-xl font-bold text-[#102B46]">Current Token Status</h3>
-              <span className="bg-green-100 text-green-700 text-xs font-semibold px-3 py-1 rounded-full">
-                In Queue
-              </span>
-            </div>
-
-            <div className="bg-[#102B46] text-white rounded-xl p-6">
-              <p className="text-slate-300 text-sm">Your Token Number</p>
-              <h2 className="text-5xl font-bold text-teal-400 mt-2">T105</h2>
-
-              <div className="grid grid-cols-2 gap-4 mt-6">
-                <div>
-                  <p className="text-slate-300 text-sm">Department</p>
-                  <p className="font-semibold mt-1">Cardiology</p>
-                </div>
-                <div>
-                  <p className="text-slate-300 text-sm">Estimated Waiting</p>
-                  <p className="font-semibold mt-1">20 Minutes</p>
-                </div>
-              </div>
-
-              <Link to="/queue-tracking" className="inline-flex items-center gap-2 mt-6 bg-teal-600 hover:bg-teal-700 px-5 py-2 rounded-lg text-sm font-semibold">
-                Track Queue <FaArrowRight />
-              </Link>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-            <h3 className="text-xl font-bold text-[#102B46] mb-5">Quick Access</h3>
-
-            <div className="space-y-4">
-
-              <Link to="/booking" className="flex items-center justify-between p-4 bg-slate-50 hover:bg-teal-50 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <FaCalendarCheck className="text-teal-600" />
-                  <span className="font-medium text-slate-700">Book Appointment</span>
-                </div>
-                <FaArrowRight className="text-slate-400" />
-              </Link>
-
-              <Link to="/book-token" className="flex items-center justify-between p-4 bg-slate-50 hover:bg-teal-50 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <FaTicket className="text-teal-600" />
-                  <span className="font-medium text-slate-700">Token Details</span>
-                </div>
-                <FaArrowRight className="text-slate-400" />
-              </Link>
-
-              <Link to="/queue-tracking" className="flex items-center justify-between p-4 bg-slate-50 hover:bg-teal-50 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <FaClock className="text-teal-600" />
-                  <span className="font-medium text-slate-700">Queue Status</span>
-                </div>
-                <FaArrowRight className="text-slate-400" />
-              </Link>
-
-              <Link to="/chatbot" className="flex items-center justify-between p-4 bg-slate-50 hover:bg-teal-50 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <FaComments className="text-teal-600" />
-                  <span className="font-medium text-slate-700">Chatbot</span>
-                </div>
-                <FaArrowRight className="text-slate-400" />
-              </Link>
-
-            </div>
-          </div>
-
-        </div>
-
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
-
-          <div className="flex justify-between items-center mb-6">
-            <h3 className="text-xl font-bold text-[#102B46]">Recent Appointments</h3>
-            <Link to="/appointments" className="text-teal-600 font-semibold text-sm">View All</Link>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left min-w-90">
-
-              <thead>
-                <tr className="text-slate-500 text-sm border-b border-slate-200">
-                  <th className="py-4 px-3">Doctor</th>
-                  <th className="py-4 px-3">Hospital</th>
-                  <th className="py-4 px-3">Department</th>
-                  <th className="py-4 px-3">Date</th>
-                  <th className="py-4 px-3">Time</th>
-                  <th className="py-4 px-3">Status</th>
-                </tr>
-              </thead>
-
-              <tbody className="text-sm">
-
-                <tr className="border-b border-slate-100">
-                  <td className="py-4 px-3 font-semibold text-[#102B46]">Dr. Arun Kumar</td>
-                  <td className="py-4 px-3">City Care Hospital</td>
-                  <td className="py-4 px-3">Cardiology</td>
-                  <td className="py-4 px-3">25 Nov 2026</td>
-                  <td className="py-4 px-3">10:30 AM</td>
-                  <td className="py-4 px-3">
-                    <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs">Completed</span>
-                  </td>
-                </tr>
-
-                <tr className="border-b border-slate-100">
-                  <td className="py-4 px-3 font-semibold text-[#102B46]">Dr. Meera Nair</td>
-                  <td className="py-4 px-3">Lakeshore Hospital</td>
-                  <td className="py-4 px-3">General Medicine</td>
-                  <td className="py-4 px-3">28 Nov 2026</td>
-                  <td className="py-4 px-3">11:00 AM</td>
-                  <td className="py-4 px-3">
-                    <span className="bg-yellow-100 text-yellow-700 px-3 py-1 rounded-full text-xs">Upcoming</span>
-                  </td>
-                </tr>
-
-                <tr className="border-b border-slate-100">
-                  <td className="py-4 px-3 font-semibold text-[#102B46]">Dr. Rahul Das</td>
-                  <td className="py-4 px-3">KIMS Hospital</td>
-                  <td className="py-4 px-3">Orthopedics</td>
-                  <td className="py-4 px-3">30 Nov 2026</td>
-                  <td className="py-4 px-3">09:30 AM</td>
-                  <td className="py-4 px-3">
-                    <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-xs">Confirmed</span>
-                  </td>
-                </tr>
-
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
-
-          <div className="mb-6">
-            <h3 className="text-xl font-bold text-[#102B46]">Share Your Experience</h3>
-            <p className="text-slate-500 text-sm mt-1">
-              Help us improve your MediCare experience
+            <p className="mt-2 text-slate-500">
+              Your appointments and live queue tokens
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <Link
+            to="/booking"
+            className="flex items-center justify-center gap-2 rounded-lg bg-teal-600 px-6 py-3 font-semibold text-white hover:bg-teal-700"
+          >
+            <FaCalendarCheck />
+            Book Appointment
+          </Link>
 
-            <div>
-              <p className="text-sm font-semibold text-slate-700 mb-3">Rate Our Web Application</p>
-
-              <div className="flex gap-2 text-2xl mb-5">
-                <FaStar className="text-yellow-400" />
-                <FaStar className="text-yellow-400" />
-                <FaStar className="text-yellow-400" />
-                <FaStar className="text-yellow-400" />
-                <FaStar className="text-slate-300" />
-              </div>
-
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                Your Review
-              </label>
-
-              <textarea
-                rows="4"
-                placeholder="Share your experience with our web application..."
-                className="w-full border border-slate-300 rounded-lg p-4 outline-none focus:border-teal-600 resize-none"
-              ></textarea>
-
-              <button className="mt-4 bg-teal-600 hover:bg-teal-700 text-white px-6 py-3 rounded-lg font-semibold">
-                Submit Review
-              </button>
-            </div>
-
-            <div className="bg-[#102B46] text-white rounded-xl p-6 flex flex-col justify-center">
-              <div className="w-12 h-12 bg-teal-600 rounded-lg flex items-center justify-center mb-4">
-                <FaHeart size={22} />
-              </div>
-
-              <h4 className="text-xl font-bold mb-3">Why Your Feedback Matters</h4>
-
-              <p className="text-slate-300 text-sm leading-6 mb-5">
-                Your feedback helps us make healthcare services easier and more convenient for everyone.
-              </p>
-
-              <div className="space-y-4 text-sm text-slate-200">
-                <div className="flex items-center gap-3">
-                  <FaStar className="text-teal-400" />
-                  Better patient experience
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <FaClock className="text-teal-400" />
-                  Improved appointment process
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <FaStethoscope className="text-teal-400" />
-                  Better healthcare services
-                </div>
-              </div>
-            </div>
-
-          </div>
         </div>
 
+        {/* ERROR */}
+        {error && (
+          <p
+            role="alert"
+            className="mb-6 rounded-xl bg-red-50 p-4 text-red-700"
+          >
+            {error}
+          </p>
+        )}
+
+        {/* DASHBOARD METRICS */}
+        <div className="mb-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+
+          <Metric
+            icon={<FaTicket />}
+            label="Total Tokens"
+            value={loading ? "..." : appointments.length}
+          />
+
+          <Metric
+            icon={<FaClock />}
+            label="Current Queue"
+            value={
+              loading
+                ? "..."
+                : activeAppointment
+                ? "Active"
+                : "—"
+            }
+          />
+
+          <Metric
+            icon={<FaCalendarCheck />}
+            label="Upcoming / Active"
+            value={loading ? "..." : activeCount}
+          />
+
+          <Metric
+            icon={<FaHospital />}
+            label="Available Hospitals"
+            value="Browse"
+            link="/booking"
+          />
+
+        </div>
+
+        {/* CURRENT TOKEN */}
+        {activeAppointment && (
+          <section className="mb-8 rounded-xl bg-[#102B46] p-6 text-white">
+
+            <p className="text-sm text-slate-300">
+              CURRENT TOKEN
+            </p>
+
+            <div className="mt-2 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+
+              <div>
+                <h2 className="text-4xl font-bold text-teal-400">
+                  {activeAppointment.token}
+                </h2>
+
+                <p className="mt-2">
+                  {activeAppointment.hospitalId?.name || "Hospital"} ·{" "}
+                  {activeAppointment.departmentId?.name || "Department"}
+                </p>
+
+                <p className="mt-1 text-sm text-slate-300">
+                  Date: {activeAppointment.tokenDate}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  trackAppointment(activeAppointment._id)
+                }
+                className="flex items-center justify-center gap-2 rounded-lg bg-teal-600 px-5 py-3 font-semibold hover:bg-teal-700"
+              >
+                Track Queue
+                <FaArrowRight />
+              </button>
+
+            </div>
+          </section>
+        )}
+
+        {/* APPOINTMENTS TABLE */}
+        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+
+          <div className="mb-5 flex items-center justify-between gap-4">
+
+            <div>
+              <h2 className="text-xl font-bold text-[#102B46]">
+                Your Appointments
+              </h2>
+
+              <p className="mt-1 text-sm text-slate-500">
+                Bookings loaded from your account.
+              </p>
+            </div>
+
+            <Link
+              to="/booking"
+              className="text-sm font-semibold text-teal-700"
+            >
+              Book new
+            </Link>
+
+          </div>
+
+          {loading ? (
+            <p className="rounded-xl bg-slate-50 p-6 text-center text-slate-500">
+              Loading appointments...
+            </p>
+          ) : appointments.length === 0 ? (
+            <p className="rounded-xl bg-slate-50 p-6 text-center text-slate-500">
+              No appointments yet. Book a token to see it here.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+
+              <table className="w-full min-w-[640px] text-left text-sm">
+
+                <thead>
+                  <tr className="border-b text-slate-500">
+                    <th className="p-3">Token</th>
+                    <th className="p-3">Hospital</th>
+                    <th className="p-3">Department</th>
+                    <th className="p-3">Date</th>
+                    <th className="p-3">Status</th>
+                    <th className="p-3">Action</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {appointments.map((appointment) => (
+                    <tr
+                      key={appointment._id}
+                      className="border-b last:border-0"
+                    >
+
+                      <td className="p-3 font-bold text-[#102B46]">
+                        {appointment.token}
+                      </td>
+
+                      <td className="p-3">
+                        {appointment.hospitalId?.name || "—"}
+                      </td>
+
+                      <td className="p-3">
+                        {appointment.departmentId?.name || "—"}
+                      </td>
+
+                      <td className="p-3">
+                        {appointment.tokenDate}
+                      </td>
+
+                      <td className="p-3">
+                        <span className="rounded-full bg-slate-100 px-3 py-1 capitalize">
+                          {appointment.status}
+                        </span>
+                      </td>
+
+                      <td className="p-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            trackAppointment(appointment._id)
+                          }
+                          className="font-semibold text-teal-700"
+                        >
+                          Track
+                        </button>
+                      </td>
+
+                    </tr>
+                  ))}
+                </tbody>
+
+              </table>
+            </div>
+          )}
+
+        </section>
       </main>
 
-      <footer className="bg-[#102B46] text-slate-300 text-center py-5 text-sm">
-        © 2026 MediCare. All Rights Reserved.
+      {/* FOOTER */}
+      <footer className="bg-[#102B46] py-5 text-center text-sm text-slate-300">
+        © 2026 QueueLess. Less Waiting. Better Care.
       </footer>
 
     </div>
-  )
+  );
 }
 
-export default PatientDashboard
+// METRIC COMPONENT
+function Metric({ icon, label, value, link }) {
+  const content = (
+    <>
+      <div className="mb-4 text-2xl text-teal-600">
+        {icon}
+      </div>
+
+      <p className="text-sm text-slate-500">
+        {label}
+      </p>
+
+      <p className="mt-2 text-3xl font-bold text-[#102B46]">
+        {value}
+      </p>
+    </>
+  );
+
+  return link ? (
+    <Link
+      to={link}
+      className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+    >
+      {content}
+    </Link>
+  ) : (
+    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      {content}
+    </section>
+  );
+}
